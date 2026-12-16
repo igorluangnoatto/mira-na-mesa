@@ -127,7 +127,7 @@ input[type=range]{width:100%;height:40px;accent-color:var(--acc)}
     <label class="file">Nova foto<input type="file" id="file2" accept="image/*" capture="environment"></label>
    </div>
    <div class="legend">
-    <span style="--c:var(--cb)" class="d">branca até a fantasma</span>
+    <span style="--c:var(--cb)" class="d">branca até a sombra</span>
     <span style="--c:var(--acc)">bola até a caçapa</span>
     <span style="--c:var(--pink)" class="d">branca depois do toque</span>
    </div>
@@ -288,17 +288,43 @@ $('vw').onclick=()=>{view=view==='photo'?'top':'photo';$('vw').setAttribute('ari
 
 function result(){const pk=$('pick'),rs=$('res');
  if(!shots.length){pk.innerHTML='';rs.innerHTML='<div class="shot"><p style="margin:0"><b>Não achei tacada direta limpa.</b> Toda bola tem algo no caminho ou o corte é fino demais. Nessa hora vale jogar de defesa (deixar a branca escondida) ou tentar uma tabela.</p></div>';draw();return}
-if(running){const key=shots.map(s=>s.ti+'-'+s.pi+'-'+Math.round(s.th/3)).join('|')+si;if(key===lastHTML){draw();return}lastHTML=key}
+if(running){const key=shots.map(s=>s.ti+'-'+s.pi+'-'+Math.round(s.th/3)).join('|')+si;if(key===lastHTML){zoom(shots[si]);draw();return}lastHTML=key}
  pk.innerHTML=shots.map((s,i)=>`<button data-i="${i}" aria-pressed="${i===si}">${i===0?'Melhor':'Opção '+(i+1)}</button>`).join('');
  pk.onclick=e=>{const b=e.target.closest('button');if(!b)return;si=+b.dataset.i;result()};
  const s=shots[si],T=balls[s.ti],lv=s.th<15?'reta, fácil':s.th<35?'meio corte':s.th<55?'corte grande':'corte fino, difícil';
- const hy=s.hitY,dotY=50+hy*60;
- rs.innerHTML=`<div class="shot"><div class="big">Bola ${num(s.ti)} <span class="dot" style="background:rgb(${T.col})"></span></div><p style="margin:4px 0 0">na caçapa do <b>${POCK[s.pi][2]}</b></p>
- <ol><li>Corte de <b>${Math.round(s.th)}°</b> (${lv}).</li>
- <li>Mire o centro da branca no centro da <b>bola fantasma</b> (círculo tracejado). O ponto vermelho é onde a branca encosta na bola.</li>
- <li>Bata ${s.hit}. ${s.why}</li></ol>
- <svg viewBox="0 0 100 100" width="84" style="display:inline-block;width:84px;margin-top:6px" aria-label="Onde bater na branca"><circle cx="50" cy="50" r="44" fill="#fbfaf3" stroke="#0006"/><path d="M50 10v80M10 50h80" stroke="#0002"/><circle cx="50" cy="${dotY}" r="9" fill="#ff5d4f" stroke="#07140e" stroke-width="2"/></svg></div>`;
- draw()}
+ const v=nrm(sub(s.G,s.C)),cr=v[0]*s.u[1]-v[1]*s.u[0],side=s.th<4?'bem no meio':cr>0?'do lado <b>esquerdo</b>':'do lado <b>direito</b>',goes=cr>0?'direita':'esquerda';
+ const f=1-Math.sin(s.th*Math.PI/180),fr=f>.9?'a bola inteira (cheia)':f>.62?'uns 3/4 da bola':f>.38?'metade da bola (meia bola)':f>.18?'uns 1/4 da bola':'só uma lasquinha (bem fina)';
+ const hy=s.hitY,dotY=50+hy*60,hl=hy<-.1?'Seguida':hy>.1?(hy>.2&&!s.path?'Um pouco abaixo':'Puxada'):'Centro';
+ rs.innerHTML=`<div class="shot"><div class="big">Bola ${num(s.ti)} <span class="dot" style="background:rgb(${T.col})"></span></div><p style="margin:4px 0 0">na caçapa do <b>${POCK[s.pi][2]}</b>. Corte de <b>${Math.round(s.th)}°</b> (${lv}).</p>
+ <h3 style="font:700 22px 'Barlow Condensed',sans-serif;margin:14px 0 4px">De perto, como você vê atrás da branca</h3>
+ <canvas id="zm" width="600" height="600" style="max-width:340px;border-radius:12px;cursor:default" aria-label="Zoom na bola"></canvas>
+ <ol><li>A <b>sombra</b> (círculo branco tracejado) é onde a branca tem que chegar. Mire o centro da branca no centro da sombra.</li>
+ <li>A branca encosta na bola ${side}, no ponto vermelho${s.th<4?'':`, e a bola vai para a ${goes}`}.</li>
+ <li>Olhando de trás da branca, a sombra cobre <b>${fr}</b>.</li></ol>
+ <h3 style="font:700 22px 'Barlow Condensed',sans-serif;margin:14px 0 4px">Onde a ponta do taco bate na branca</h3>
+ <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+ <svg viewBox="0 0 100 100" style="width:130px;flex:none" aria-label="Onde bater na branca"><circle cx="50" cy="50" r="44" fill="#fbfaf3" stroke="#0006"/><path d="M50 8v84M8 50h84" stroke="#0003" stroke-dasharray="3 3"/><circle cx="50" cy="50" r="22" fill="none" stroke="#0002"/><circle cx="50" cy="${dotY}" r="8" fill="#ff5d4f" stroke="#07140e" stroke-width="2"/></svg>
+ <p style="margin:0;flex:1 1 160px"><b>${hl}</b>, sem efeito lateral (no meio, nem para a esquerda nem para a direita). ${s.why}</p></div></div>`;
+ zoom(s);draw()}
+
+function zoom(s){const z=$('zm');if(!z||!s)return;const g=z.getContext('2d'),Z=z.width,k=Z*.15/R,mid=mul(add(s.G,s.t),.5),v=nrm(sub(s.G,s.C)),ang=-Math.PI/2-Math.atan2(v[1],v[0]);
+ const S=p=>{const d=sub(p,mid),c=Math.cos(ang),n=Math.sin(ang);return[Z/2+(d[0]*c-d[1]*n)*k,Z/2+(d[0]*n+d[1]*c)*k]};
+ g.save();g.fillStyle='#06251a';g.fillRect(0,0,Z,Z);g.translate(Z/2,Z/2);g.rotate(ang);g.scale(k,k);g.translate(-mid[0]-M,-mid[1]-M);g.imageSmoothingEnabled=true;g.drawImage(top,0,0);g.restore();
+ g.fillStyle='#0000004d';g.fillRect(0,0,Z,Z);
+ const ln=(a,b,col,w,d)=>{g.beginPath();g.moveTo(...a);g.lineTo(...b);g.strokeStyle=col;g.lineWidth=w;g.setLineDash(d||[]);g.stroke();g.setLineDash([])};
+ const ci=(c,r,col,w,d,fill)=>{g.beginPath();g.arc(c[0],c[1],r,0,7);if(fill){g.fillStyle=fill;g.fill()}if(col){g.strokeStyle=col;g.lineWidth=w;g.setLineDash(d||[]);g.stroke();g.setLineDash([])}};
+ const G=S(s.G),T=S(s.t),rr=R*k,A=S(add(s.t,mul(s.u,R*6)));
+ ln([G[0],Z],G,'#000a',8);ln([G[0],Z],G,'#fbfaf3',4,[14,10]);
+ ln(T,A,'#000a',9);ln(T,A,'#ffc61a',5);const ah=nrm(sub(A,T)),pp=[-ah[1],ah[0]];g.beginPath();g.moveTo(...add(A,mul(ah,18)));g.lineTo(...add(A,mul(pp,12)));g.lineTo(...add(A,mul(pp,-12)));g.closePath();g.fillStyle='#ffc61a';g.fill();
+ if(s.path){const q=S(add(s.G,mul(nrm(sub(s.path[1],s.path[0])),R*5)));ln(G,q,'#ff9bd0',4,[6,8])}
+ ci(T,rr+3,'#ffc61a',4);
+ ci(G,rr,'#fbfaf3',4,[12,8],'#ffffff40');
+ const cp=S(add(s.t,mul(s.u,-R)));ci(cp,11,'#07140e',3,null,'#ff5d4f');
+ g.font='600 26px Barlow,sans-serif';g.lineWidth=6;g.strokeStyle='#000c';
+ const tx=(t,x,y,c)=>{g.strokeText(t,x,y);g.fillStyle=c;g.fillText(t,x,y)};
+ const sx=G[0]>Z/2?-1:1;g.textAlign=sx<0?'right':'left';tx('sombra',G[0]+sx*(rr+14),G[1]+rr*.2,'#fbfaf3');
+ g.textAlign=T[0]>Z/2?'left':'right';tx('bola '+num(s.ti),T[0]+(T[0]>Z/2?1:-1)*(rr+14),T[1]+8,'#ffc61a');
+ g.textAlign='center';tx('mire daqui ↑',G[0],Z-20,'#fbfaf3');tx('para a caçapa',Math.max(100,Math.min(Z-100,A[0])),Math.max(30,Math.min(Z-60,A[1]-30)),'#ffc61a')}
 
 /* ---------- mesa de exemplo ---------- */
 $('demo').onclick=()=>{stopCam();const t=document.createElement('canvas');t.width=TW;t.height=TH;const g=t.getContext('2d');
