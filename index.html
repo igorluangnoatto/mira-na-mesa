@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mira na mesa</title>
+<meta name="claude:search" content="Ferramenta de sinuca que lê a mesa pela câmera ao vivo ou por foto tirada de cima, acha as bolas e sugere a jogada mais fácil. A pessoa marca os quatro cantos do pano, confere as bolas e vê desenhadas a bola fantasma, a linha até a caçapa e onde bater na branca. Visual de pano verde com destaques amarelos, parecido com um assistente de mira ou calculadora de tacada.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#093826;--band:#0c4a32;--felt:#127a50;--felt2:#0f6a45;--ink:#f4f2e9;--mute:#bcd6c7;--acc:#ffc61a;--red:#ff5d4f;--pink:#ff9bd0;--cb:#fbfaf3}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(18px,3vw,40px) max(4vw,16px)}
+.band+.band{background:var(--band)}
+.in{max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0 0 .3em}
+h1{font-size:clamp(34px,5vw,50px)}h2{font-size:clamp(26px,3vw,36px)}
+p{margin:0 0 .7em;max-width:68ch}
+.lead{color:var(--mute)}
+b{color:var(--acc);font-weight:600}
+.steps{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0;padding:0;list-style:none}
+.steps li{padding:6px 14px;border-radius:99px;background:var(--felt2);color:var(--mute);font-weight:600;font-size:15px}
+.steps li.on{background:var(--acc);color:#1b1300}
+.steps li.ok{color:var(--ink)}
+.app{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:22px;align-items:start;margin-top:18px}
+@media(max-width:860px){.app{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative;background:#06251a;border-radius:14px;overflow:hidden;min-height:220px}
+canvas{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair}
+.empty{display:grid;place-items:center;text-align:center;padding:40px 20px;min-height:320px;color:var(--mute)}
+.empty[hidden]{display:none}
+.panel{background:var(--band);border-radius:14px;padding:18px}
+.panel h2{font-size:28px}
+button,.file{font:600 16px Barlow,sans-serif;min-height:44px;padding:8px 14px;border-radius:10px;border:1.5px solid var(--mute);background:transparent;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button[aria-pressed=true]{background:var(--ink);color:#062a1c;border-color:var(--ink)}
+button:disabled{opacity:.4;cursor:default}
+.go{background:var(--acc);color:#1b1300;border-color:var(--acc)}
+button:focus-visible,.file:focus-within,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.file input{position:absolute;width:1px;height:1px;opacity:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+label.s{display:block;font-weight:600;margin-top:12px}
+input[type=range]{width:100%;height:40px;accent-color:var(--acc)}
+.note{font-size:14px;color:var(--mute)}
+.shot{background:var(--felt2);border-radius:12px;padding:14px 16px;margin-top:12px}
+.shot .big{font-family:"Barlow Condensed",sans-serif;font-size:40px;line-height:1;color:var(--acc)}
+.shot ol{margin:8px 0 0;padding-left:1.2em}
+.shot li{margin-bottom:.4em}
+.dot{display:inline-block;width:.9em;height:.9em;border-radius:50%;vertical-align:-.1em;border:1px solid #0006}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:15px;color:var(--mute);margin-top:10px}
+.legend span::before{content:"";display:inline-block;width:22px;height:0;border-top:3px solid var(--c);margin-right:6px;vertical-align:middle}
+.legend .d::before{border-top-style:dashed}
+.tips{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px;margin-top:12px;padding:0;list-style:none}
+.tips li{background:var(--felt2);border-radius:12px;padding:14px 16px}
+.tips strong{display:block;color:var(--acc);font-family:"Barlow Condensed",sans-serif;font-size:22px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<section class="band"><div class="in">
+<h1>Mira na mesa: aponte a câmera, veja a jogada</h1>
+<p class="lead">Aponte o celular para a mesa (ou tire uma foto), marque os 4 cantos do pano e o app acha as bolas, escolhe a tacada mais fácil e desenha <b>onde mirar</b> e <b>onde bater na branca</b>.</p>
+<ol class="steps" id="steps"><li>1. Foto</li><li>2. Cantos</li><li>3. Bolas</li><li>4. Jogada</li></ol>
+
+<div class="app">
+ <div class="stage">
+  <canvas id="cv" width="1080" height="580" aria-label="Mesa"></canvas>
+  <div class="empty" id="empty"><div><p style="margin:0 auto 12px">Nenhuma foto ainda.</p><p class="note" style="margin:0 auto">Dica: suba numa cadeira ou fique na ponta da mesa, segure o celular bem alto e pegue a mesa inteira.</p></div></div>
+ </div>
+
+ <div class="panel">
+  <div id="p1">
+   <h2>1. Foto da mesa</h2>
+   <p>Use a <b>câmera ao vivo</b> (apoie o celular parado, vendo a mesa inteira) ou uma foto. Quanto mais de cima, melhor.</p>
+   <div class="row">
+    <button class="go" id="cam">Câmera ao vivo</button>
+    <label class="file">Tirar / escolher foto<input type="file" id="file" accept="image/*" capture="environment"></label>
+    <button id="demo">Ver com mesa de exemplo</button>
+   </div>
+   <p class="note" id="camErr" hidden></p>
+  </div>
+
+  <div id="p2" hidden>
+   <h2>2. Marque os 4 cantos do pano</h2>
+   <p>Toque nos 4 cantos <b>do pano verde</b>, bem onde ele encontra a borda (na boca das caçapas de canto). A ordem não importa. Depois dá para arrastar os pontos para acertar.</p>
+   <p class="note" id="liveTip" hidden>Ao vivo: deixe o celular parado. Se ele mexer, é preciso marcar os cantos de novo.</p>
+   <p class="note" id="cn">Faltam 4 cantos.</p>
+   <div class="row">
+    <button id="undoC">Desfazer canto</button>
+    <button class="go" id="okC" disabled>Pronto, achar bolas</button>
+   </div>
+  </div>
+
+  <div id="p3" hidden>
+   <h2>3. Confira as bolas</h2>
+   <p id="found"></p>
+   <p class="note">Escolha uma ação e toque na mesa:</p>
+   <div class="row" id="modes">
+    <button data-m="add" aria-pressed="true">Pôr / arrastar</button>
+    <button data-m="cue" aria-pressed="false">Esta é a branca</button>
+    <button data-m="tgt" aria-pressed="false">Pode / não pode mirar</button>
+    <button data-m="del" aria-pressed="false">Apagar</button>
+   </div>
+   <p class="note">Bolas com <b>X</b> não entram na conta (por exemplo, se a regra não deixa bater nelas agora). Elas ainda contam como obstáculo.</p>
+   <label class="s" for="rs">Tamanho das bolas</label>
+   <input type="range" id="rs" min="6" max="22" step="0.5" value="11">
+   <label class="s" for="th">Sensibilidade da busca</label>
+   <input type="range" id="th" min="25" max="110" value="55">
+   <div class="row">
+    <button id="rot">Girar mesa</button>
+    <button id="back2">Voltar aos cantos</button>
+    <button class="go" id="calc">Calcular jogada</button>
+   </div>
+  </div>
+
+  <div id="p4" hidden>
+   <h2>4. Melhor jogada</h2>
+   <div class="row" id="pick"></div>
+   <div id="res"></div>
+   <p class="note" id="liveOn" hidden><b>● Ao vivo.</b> A jogada se atualiza sozinha quando as bolas param.</p>
+   <div class="row">
+    <button id="pause" hidden>Pausar e ajustar bolas</button>
+    <button id="resume" class="go" hidden>Voltar ao vivo</button>
+    <button id="recorner" hidden>Marcar cantos de novo</button>
+    <button id="vw" aria-pressed="false">Ver na foto</button>
+    <button id="back3">Mexer nas bolas</button>
+    <label class="file">Nova foto<input type="file" id="file2" accept="image/*" capture="environment"></label>
+   </div>
+   <div class="legend">
+    <span style="--c:var(--cb)" class="d">branca até a fantasma</span>
+    <span style="--c:var(--acc)">bola até a caçapa</span>
+    <span style="--c:var(--pink)" class="d">branca depois do toque</span>
+   </div>
+  </div>
+ </div>
+</div>
+</div></section>
+
+<section class="band"><div class="in">
+<h2>Como o app escolhe</h2>
+<ul class="tips">
+ <li><strong>Caminho livre</strong>Só vale a tacada se nenhuma bola atrapalha a branca até a bola fantasma, nem a bola até a caçapa.</li>
+ <li><strong>Corte menor</strong>Quanto mais reta a tacada, mais fácil. Cortes muito finos (quase de raspão) ficam de fora.</li>
+ <li><strong>Distâncias curtas</strong>Branca perto da bola e bola perto da caçapa sobem na lista.</li>
+ <li><strong>Boca da caçapa</strong>Na caçapa do meio, bola chegando muito de lado bate na quina e é descartada.</li>
+ <li><strong>Branca segura</strong>O app olha para onde a branca vai depois do toque e troca a batida (centro, seguida ou puxada) se ela fosse cair.</li>
+</ul>
+<p class="note" style="margin-top:14px">É uma estimativa pela geometria da bola fantasma, igual ao guia. Não conta efeito lateral, tabelas nem a força. Funciona melhor com foto bem de cima, luz uniforme e sem gente encostada na mesa.</p>
+</div></section>
+
+<script>
+{
+const W=1000,H=500,M=40,TW=W+2*M,TH=H+2*M;
+const $=i=>document.getElementById(i);
+const cv=$('cv'),cx=cv.getContext('2d');
+let live=false,running=false,video=null,stream=null,lastTick=0,lastHTML='',step=1,photo=null,corners=[],Hm=null,top=null,topData=null,balls=[],R=11,mode='add',shots=[],si=0,view='top',drag=null,rotN=0;
+const POCK=[[0,0,'canto de cima, esquerda'],[W/2,0,'meio de cima'],[W,0,'canto de cima, direita'],[0,H,'canto de baixo, esquerda'],[W/2,H,'meio de baixo'],[W,H,'canto de baixo, direita']];
+
+/* ---------- matemática ---------- */
+function solve(A,b){const n=b.length;for(let i=0;i<n;i++){let p=i;for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[p][i]))p=r;[A[i],A[p]]=[A[p],A[i]];[b[i],b[p]]=[b[p],b[i]];for(let r=i+1;r<n;r++){const f=A[r][i]/A[i][i];for(let c=i;c<n;c++)A[r][c]-=f*A[i][c];b[r]-=f*b[i]}}const x=Array(n).fill(0);for(let i=n-1;i>=0;i--){let s=b[i];for(let c=i+1;c<n;c++)s-=A[i][c]*x[c];x[i]=s/A[i][i]}return x}
+function homog(s,d){const A=[],b=[];for(let i=0;i<4;i++){const[x,y]=s[i],[u,v]=d[i];A.push([x,y,1,0,0,0,-u*x,-u*y]);b.push(u);A.push([0,0,0,x,y,1,-v*x,-v*y]);b.push(v)}const h=solve(A,b);return[...h,1]}
+const ap=(h,x,y)=>{const w=h[6]*x+h[7]*y+h[8];return[(h[0]*x+h[1]*y+h[2])/w,(h[3]*x+h[4]*y+h[5])/w]};
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]],add=(a,b)=>[a[0]+b[0],a[1]+b[1]],mul=(a,k)=>[a[0]*k,a[1]*k],dot=(a,b)=>a[0]*b[0]+a[1]*b[1],len=a=>Math.hypot(a[0],a[1]),nrm=a=>mul(a,1/(len(a)||1));
+function segD(p,a,b){const ab=sub(b,a),t=Math.max(0,Math.min(1,dot(sub(p,a),ab)/(dot(ab,ab)||1)));return len(sub(p,add(a,mul(ab,t))))}
+
+/* ---------- imagem -> vista de cima ---------- */
+function warp(srcCv,h,w,ht,ox,oy){const sd=srcCv.getContext('2d').getImageData(0,0,srcCv.width,srcCv.height),out=new ImageData(w,ht),sw=srcCv.width,sh=srcCv.height,S=sd.data,O=out.data;for(let y=0;y<ht;y++)for(let x=0;x<w;x++){const[u,v]=ap(h,x+ox,y+oy),i=(y*w+x)*4;const xi=u|0,yi=v|0;if(xi<0||yi<0||xi>=sw-1||yi>=sh-1){O[i]=6;O[i+1]=37;O[i+2]=26;O[i+3]=255;continue}const fx=u-xi,fy=v-yi,j=(yi*sw+xi)*4;for(let c=0;c<3;c++){const a=S[j+c]+(S[j+4+c]-S[j+c])*fx,b2=S[j+sw*4+c]+(S[j+sw*4+4+c]-S[j+sw*4+c])*fx;O[i+c]=a+(b2-a)*fy}O[i+3]=255}const c=document.createElement('canvas');c.width=w;c.height=ht;c.getContext('2d').putImageData(out,0,0);return c}
+
+function orderCorners(p){const c=[(p[0][0]+p[1][0]+p[2][0]+p[3][0])/4,(p[0][1]+p[1][1]+p[2][1]+p[3][1])/4];const s=[...p].sort((a,b)=>Math.atan2(a[1]-c[1],a[0]-c[0])-Math.atan2(b[1]-c[1],b[0]-c[0]));
+ // começa no mais em cima à esquerda
+ let k=0,best=1e9;s.forEach((q,i)=>{if(q[0]+q[1]<best){best=q[0]+q[1];k=i}});let o=[...s.slice(k),...s.slice(0,k)];
+ const e=i=>len(sub(o[(i+1)%4],o[i]));if(e(0)+e(2)<e(1)+e(3))o=[o[1],o[2],o[3],o[0]];
+ for(let i=0;i<rotN%4;i+=1)o=[o[2],o[3],o[0],o[1]]; // girar 180°
+ return o}
+
+function buildTop(){const o=orderCorners(corners);Hm=homog([[0,0],[W,0],[W,H],[0,H]],o);top=warp(photo,Hm,TW,TH,-M,-M);topData=top.getContext('2d').getImageData(0,0,TW,TH).data}
+
+/* ---------- achar bolas ---------- */
+function detect(thr){const d=topData,e=6,x0=M+e,x1=M+W-e,y0=M+e,y1=M+H-e;
+ const hs=[new Uint32Array(256),new Uint32Array(256),new Uint32Array(256)];let n=0;
+ for(let y=y0;y<y1;y+=3)for(let x=x0;x<x1;x+=3){const i=(y*TW+x)*4;for(let c=0;c<3;c++)hs[c][d[i+c]]++;n++}
+ const med=h=>{let s=0;for(let v=0;v<256;v++){s+=h[v];if(s>=n/2)return v}return 0};const F=[med(hs[0]),med(hs[1]),med(hs[2])];
+ const w=x1-x0,h=y1-y0,mk=new Uint8Array(w*h);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=((y+y0)*TW+x+x0)*4,dr=d[i]-F[0],dg=d[i+1]-F[1],db=d[i+2]-F[2];if(Math.sqrt(dr*dr+dg*dg+db*db)>thr)mk[y*w+x]=1}
+ const comps=[],st=new Int32Array(w*h);
+ for(let s0=0;s0<w*h;s0++){if(mk[s0]!==1)continue;let sp=0;st[sp++]=s0;mk[s0]=2;const px=[];let bx0=1e9,bx1=-1,by0=1e9,by1=-1;
+  while(sp){const q=st[--sp],qx=q%w,qy=(q/w)|0;px.push(q);if(qx<bx0)bx0=qx;if(qx>bx1)bx1=qx;if(qy<by0)by0=qy;if(qy>by1)by1=qy;
+   if(qx>0&&mk[q-1]===1){mk[q-1]=2;st[sp++]=q-1}if(qx<w-1&&mk[q+1]===1){mk[q+1]=2;st[sp++]=q+1}if(qy>0&&mk[q-w]===1){mk[q-w]=2;st[sp++]=q-w}if(qy<h-1&&mk[q+w]===1){mk[q+w]=2;st[sp++]=q+w}}
+  if(px.length<25)continue;const bw=bx1-bx0+1,bh=by1-by0+1;comps.push({px,edge:bx0<2||by0<2||bx1>w-3||by1>h-3,a:px.length,bw,bh,fill:px.length/(bw*bh),asp:Math.max(bw,bh)/Math.min(bw,bh)})}
+ const good=comps.filter(c=>c.fill>.55&&c.fill<.95&&c.asp<1.4&&c.a>60).map(c=>c.a).sort((a,b)=>a-b);
+ const A1=good.length?good[good.length>>1]:Math.PI*121;R=Math.max(6,Math.min(22,Math.round(Math.sqrt(A1/Math.PI)*2)/2));
+ const out=[];
+ for(const c of comps){const k=c.a/A1;if(k<.4)continue;if(c.fill<.3&&c.asp>2.5)continue; // taco ou sombra comprida
+  const pts=c.px.map(q=>[q%w+x0-M,((q/w)|0)+y0-M]);let nb=k<1.55?1:Math.min(6,Math.round(k));
+  if(nb===1){const m=mul(pts.reduce((s,p)=>add(s,p),[0,0]),1/pts.length);m.edge=c.edge;out.push(m);continue}
+  let C=[pts[0]];while(C.length<nb){let bp=pts[0],bd=-1;for(const p of pts){const dd=Math.min(...C.map(q=>len(sub(p,q))));if(dd>bd){bd=dd;bp=p}}C.push(bp)}
+  for(let it=0;it<8;it++){const S=C.map(()=>[0,0,0]);for(const p of pts){let bi=0,bd=1e9;C.forEach((q,i)=>{const dd=len(sub(p,q));if(dd<bd){bd=dd;bi=i}});S[bi][0]+=p[0];S[bi][1]+=p[1];S[bi][2]++}C=C.map((q,i)=>S[i][2]?[S[i][0]/S[i][2],S[i][1]/S[i][2]]:q)}
+  out.push(...C.map(q=>Object.assign(q,{edge:c.edge})))}
+ const out2=out.filter(p=>p[0]>-R*.3&&p[0]<W+R*.3&&p[1]>-R*.3&&p[1]<H+R*.3);balls=out.filter(p=>p[0]>-R*.3&&p[0]<W+R*.3&&p[1]>-R*.3&&p[1]<H+R*.3).map(p=>({x:Math.min(W-R,Math.max(R,p[0])),y:Math.min(H-R,Math.max(R,p[1])),cue:false,tgt:true}));
+ colorize();balls=balls.filter((b,i)=>{const near=POCK.some(p=>Math.hypot(p[0]-b.x,p[1]-b.y)<R*2.6);const br=(b.col[0]+b.col[1]+b.col[2])/3;return!(near&&(out2[i].edge||br<45))});let bi=-1,bs=-1e9;balls.forEach((b,i)=>{const[r,g,bl]=b.col,s=(r+g+bl)/3-2*(Math.max(r,g,bl)-Math.min(r,g,bl));if(s>bs){bs=s;bi=i}});if(bi>=0)balls[bi].cue=true;
+ $('rs').value=R}
+
+function colorize(){for(const b of balls){let s=[0,0,0],n=0;const rr=R*.55;for(let y=-rr;y<=rr;y++)for(let x=-rr;x<=rr;x++){if(x*x+y*y>rr*rr)continue;const X=Math.round(b.x+x+M),Y=Math.round(b.y+y+M);if(X<0||Y<0||X>=TW||Y>=TH)continue;const i=(Y*TW+X)*4;s[0]+=topData[i];s[1]+=topData[i+1];s[2]+=topData[i+2];n++}b.col=n?s.map(v=>Math.round(v/n)):[200,200,200]}}
+
+/* ---------- jogadas ---------- */
+function pocketAim(p){const[x,y]=p;if(x===W/2)return[x,y===0?-R*.6:H+R*.6];return[x,y]}
+function calc(){const cue=balls.find(b=>b.cue);shots=[];if(!cue)return;const C=[cue.x,cue.y];
+ balls.forEach((T,ti)=>{if(T.cue||!T.tgt)return;const t=[T.x,T.y];
+  POCK.forEach((P,pi)=>{const A=pocketAim(P),u=nrm(sub(A,t)),G=sub(t,mul(u,2*R));
+   if(G[0]<R*.9||G[0]>W-R*.9||G[1]<R*.9||G[1]>H-R*.9)return;
+   const v=sub(G,C),d1=len(v);if(d1<1)return;const th=Math.acos(Math.max(-1,Math.min(1,dot(nrm(v),u))))*180/Math.PI;if(th>78)return;
+   // boca da caçapa
+   const inn=P[0]===W/2?[0,P[1]===0?-1:1]:nrm([P[0]===0?-1:1,P[1]===0?-1:1]);const ang=Math.acos(Math.max(-1,Math.min(1,dot(u,inn))))*180/Math.PI;
+   if(P[0]===W/2?ang>48:ang>58)return;
+   const d2=len(sub(A,t));let ok=true;
+   for(const B of balls){if(B===T||B===cue)continue;const b=[B.x,B.y];if(segD(b,C,G)<2*R-.5||segD(b,t,A)<2*R-.5||len(sub(b,G))<2*R-.5){ok=false;break}}
+   if(ok&&segD(C,t,A)<2*R-.5)ok=false;
+   if(!ok)return;
+   const sc=Math.cos(th*Math.PI/180)**1.5/((d1/W+.25)*(d2/W+.25))*(P[0]===W/2?.85:1)*(1-Math.max(0,ang-30)/120);
+   shots.push({ti,pi,G,u,t,A,C,th,d1,d2,sc})})});
+ shots.sort((a,b)=>b.sc-a.sc);shots=shots.slice(0,3);shots.forEach(spin)}
+
+function rayHit(o,d){// até a primeira borda
+ let tm=1e9;if(d[0]>0)tm=Math.min(tm,(W-R-o[0])/d[0]);if(d[0]<0)tm=Math.min(tm,(R-o[0])/d[0]);if(d[1]>0)tm=Math.min(tm,(H-R-o[1])/d[1]);if(d[1]<0)tm=Math.min(tm,(R-o[1])/d[1]);return add(o,mul(d,Math.max(0,tm)))}
+function danger(o,d){const e=rayHit(o,d);return POCK.some(p=>segD([p[0],p[1]],o,e)<R*2.4)?e:null}
+function spin(s){const v=nrm(sub(s.G,s.C));let tg=sub(v,mul(s.u,dot(v,s.u)));const straight=len(tg)<.15;tg=nrm(tg);
+ const paths={c:tg,f:nrm(add(tg,mul(s.u,.55))),d:nrm(sub(tg,mul(s.u,.55)))};
+ if(straight){s.hit='centro, um dedo abaixo';s.why='Tacada reta: com a batida no centro (ou um pouco abaixo) a branca para no lugar da bola. Batendo em cima ela seguiria a bola para a caçapa.';s.path=null;s.hitY=.25;return}
+ const opts=[['c','no centro da branca','A branca sai pela linha de 90° (linha rosa) e não vai para nenhuma caçapa.',0],['f','acima do centro (seguida)','Batendo no centro a branca correria para uma caçapa; com seguida ela abre mais para a frente.',-.45],['d','abaixo do centro (puxada)','Batendo no centro a branca correria para uma caçapa; com puxada ela volta mais para trás.',.45]];
+ for(const[k,txt,why,y]of opts){if(!danger(s.G,paths[k])){s.hit=txt;s.why=why;s.hitY=y;s.path=[s.G,rayHit(s.G,paths[k])];return}}
+ s.hit='no centro, com força baixa';s.why='Todo caminho da branca passa perto de uma caçapa. Use pouca força para ela não chegar lá.';s.hitY=0;s.path=[s.G,rayHit(s.G,paths.c)]}
+
+/* ---------- desenho ---------- */
+function fit(w,h){if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}}
+function draw(){$('empty').hidden=!!photo;if(!photo){fit(1080,580);cx.fillStyle='#06251a';cx.fillRect(0,0,cv.width,cv.height);return}
+ if(step===2){fit(photo.width,photo.height);cx.drawImage(photo,0,0);const k=photo.width/900;
+  if(corners.length===4){const o=orderCorners(corners);cx.strokeStyle='#ffc61a';cx.lineWidth=3*k;cx.beginPath();o.forEach((p,i)=>i?cx.lineTo(...p):cx.moveTo(...p));cx.closePath();cx.stroke()}
+  corners.forEach(p=>{cx.beginPath();cx.arc(p[0],p[1],14*k,0,7);cx.fillStyle='#ffc61a55';cx.fill();cx.lineWidth=3*k;cx.strokeStyle='#ffc61a';cx.stroke();cx.beginPath();cx.moveTo(p[0]-22*k,p[1]);cx.lineTo(p[0]+22*k,p[1]);cx.moveTo(p[0],p[1]-22*k);cx.lineTo(p[0],p[1]+22*k);cx.lineWidth=1.5*k;cx.stroke()});return}
+ if(view==='photo'&&step===4){fit(photo.width,photo.height);cx.drawImage(photo,0,0);const k=photo.width/900;overlay(p=>ap(Hm,p[0],p[1]),k*1.1);return}
+ fit(TW,TH);cx.drawImage(top,0,0);cx.strokeStyle='#ffffff30';cx.lineWidth=1;cx.strokeRect(M,M,W,H);
+ POCK.forEach(p=>{cx.beginPath();cx.arc(p[0]+M,p[1]+M,R*1.6,0,7);cx.strokeStyle='#ffffff55';cx.setLineDash([4,4]);cx.stroke();cx.setLineDash([])});
+ overlay(p=>[p[0]+M,p[1]+M],1)}
+
+function overlay(T,k){const s=shots[si];
+ const line=(a,b,col,w,dash)=>{cx.beginPath();for(let i=0;i<=20;i++){const p=T(add(a,mul(sub(b,a),i/20)));i?cx.lineTo(...p):cx.moveTo(...p)}cx.strokeStyle=col;cx.lineWidth=w*k;cx.setLineDash(dash?dash.map(x=>x*k):[]);cx.stroke();cx.setLineDash([])};
+ const circ=(c,r,col,w,dash,fill)=>{cx.beginPath();for(let i=0;i<=32;i++){const a=i/32*Math.PI*2,p=T([c[0]+Math.cos(a)*r,c[1]+Math.sin(a)*r]);i?cx.lineTo(...p):cx.moveTo(...p)}if(fill){cx.fillStyle=fill;cx.fill()}if(col){cx.strokeStyle=col;cx.lineWidth=w*k;cx.setLineDash(dash?dash.map(x=>x*k):[]);cx.stroke();cx.setLineDash([])}};
+ if(s&&step===4){line(s.C,s.G,'#000a',6);line(s.C,s.G,'#fbfaf3',3,[10,7]);line(s.t,s.A,'#000a',6);line(s.t,s.A,'#ffc61a',3.5);
+  if(s.path){line(s.path[0],s.path[1],'#ff9bd0',2.5,[4,6])}
+  circ(s.G,R,'#fbfaf3',2.5,[5,4],'#ffffff22');
+  const cp=add(s.t,mul(s.u,-R));circ(cp,3.5,'#07140e',1.5,null,'#ff5d4f');
+  const P=POCK[s.pi];circ([P[0],P[1]],R*1.9,'#ffc61a',3,null,null)}
+ balls.forEach((b,i)=>{const c=[b.x,b.y];
+  circ(c,R+2,b.cue?'#fbfaf3':(s&&step===4&&i===s.ti?'#ffc61a':'#000000aa'),b.cue||(s&&i===s.ti)?3.5:2,null,null);
+  if(!b.tgt&&!b.cue){const a=T([b.x-R*.7,b.y-R*.7]),bb=T([b.x+R*.7,b.y+R*.7]),c2=T([b.x+R*.7,b.y-R*.7]),d=T([b.x-R*.7,b.y+R*.7]);cx.beginPath();cx.moveTo(...a);cx.lineTo(...bb);cx.moveTo(...c2);cx.lineTo(...d);cx.strokeStyle='#ff5d4f';cx.lineWidth=3*k;cx.stroke()}
+  if(!b.cue){const p=T([b.x+R*.9,b.y-R*1.1]);cx.font=`600 ${15*k}px Barlow,sans-serif`;cx.lineWidth=3.5*k;cx.strokeStyle='#000c';cx.strokeText(String(num(i)),p[0],p[1]);cx.fillStyle='#fff';cx.fillText(String(num(i)),p[0],p[1])}})}
+function num(i){let n=0;for(let j=0;j<=i;j++)if(!balls[j].cue)n++;return n}
+
+/* ---------- fluxo ---------- */
+function go(n){step=n;[1,2,3,4].forEach(i=>$('p'+i).hidden=i!==n);[...$('steps').children].forEach((li,i)=>{li.className=i+1===n?'on':i+1<n?'ok':''});if(n!==4)view='top';$('liveTip').hidden=!live;$('liveOn').hidden=!running;$('pause').hidden=!running;$('resume').hidden=!(live&&!running);$('recorner').hidden=!live;$('back3').hidden=running;$('vw').setAttribute('aria-pressed',view==='photo');$('vw').textContent=view==='photo'?'Ver de cima':(live?'Ver na câmera':'Ver na foto');draw();info()}
+function info(){if(step===2){const f=4-corners.length;$('cn').textContent=f?`Faltam ${f} canto${f>1?'s':''}.`:'Tudo marcado. Arraste um ponto se precisar acertar.';$('okC').disabled=f>0}
+ if(step===3){const n=balls.filter(b=>!b.cue).length,c=balls.some(b=>b.cue);$('found').innerHTML=`Achei <b>${n} bola${n===1?'':'s'}</b> ${c?'e a <b>branca</b> (círculo branco)':'mas <b>nenhuma branca</b>: toque em “Esta é a branca” e depois nela'}. Falta alguma ou sobrou alguma? Arrume abaixo.`;$('calc').disabled=!c}}
+
+function setPhoto(img){const mx=1600,k=Math.min(1,mx/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);photo=c;corners=[];shots=[];balls=[];rotN=0;go(2)}
+function loadFile(f){if(!f)return;stopCam();const im=new Image();im.onload=()=>{setPhoto(im);URL.revokeObjectURL(im.src)};im.src=URL.createObjectURL(f)}
+$('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};$('file2').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};
+
+function evPt(e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]}
+cv.addEventListener('pointerdown',e=>{if(!photo)return;const p=evPt(e);
+ if(step===2){const k=photo.width/900,i=corners.findIndex(q=>len(sub(q,p))<30*k);if(i>=0){drag={c:i}}else if(corners.length<4){corners.push(p)}cv.setPointerCapture(e.pointerId);draw();info();return}
+ if(step===3||step===4){if(view==='photo')return;const q=[p[0]-M,p[1]-M],i=balls.findIndex(b=>len(sub([b.x,b.y],q))<R*1.3);
+  if(mode==='add'){if(i>=0)drag={b:i};else if(q[0]>=0&&q[0]<=W&&q[1]>=0&&q[1]<=H){balls.push({x:Math.min(W-R,Math.max(R,q[0])),y:Math.min(H-R,Math.max(R,q[1])),cue:false,tgt:true});colorize();drag={b:balls.length-1}}cv.setPointerCapture(e.pointerId)}
+  else if(i>=0&&mode==='cue'){balls.forEach((b,j)=>b.cue=j===i)}
+  else if(i>=0&&mode==='tgt'){if(!balls[i].cue)balls[i].tgt=!balls[i].tgt}
+  else if(i>=0&&mode==='del'){balls.splice(i,1)}
+  if(step===4){calc();si=0;result()}draw();info()}});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const p=evPt(e);if(drag.c!==undefined){corners[drag.c]=p}else if(drag.b!==undefined){const b=balls[drag.b];b.x=Math.min(W-R,Math.max(R,p[0]-M));b.y=Math.min(H-R,Math.max(R,p[1]-M));if(step===4){calc();si=0;result()}}draw()});
+const end=()=>{if(drag&&drag.b!==undefined)colorize();drag=null};cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+
+$('undoC').onclick=()=>{corners.pop();draw();info()};
+$('okC').onclick=()=>{buildTop();detect(+$('th').value);go(3)};
+$('back2').onclick=()=>go(2);$('back3').onclick=()=>go(3);
+$('rot').onclick=()=>{rotN++;buildTop();detect(+$('th').value);draw();info()};
+$('th').oninput=e=>{detect(+e.target.value);draw();info()};
+$('rs').oninput=e=>{R=+e.target.value;draw()};
+$('modes').onclick=e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.m;[...$('modes').children].forEach(x=>x.setAttribute('aria-pressed',x===b))};
+$('calc').onclick=()=>{calc();si=0;go(4);result()};
+$('vw').onclick=()=>{view=view==='photo'?'top':'photo';$('vw').setAttribute('aria-pressed',view==='photo');$('vw').textContent=view==='photo'?'Ver de cima':'Ver na foto';draw()};
+
+function result(){const pk=$('pick'),rs=$('res');
+ if(!shots.length){pk.innerHTML='';rs.innerHTML='<div class="shot"><p style="margin:0"><b>Não achei tacada direta limpa.</b> Toda bola tem algo no caminho ou o corte é fino demais. Nessa hora vale jogar de defesa (deixar a branca escondida) ou tentar uma tabela.</p></div>';draw();return}
+if(running){const key=shots.map(s=>s.ti+'-'+s.pi+'-'+Math.round(s.th/3)).join('|')+si;if(key===lastHTML){draw();return}lastHTML=key}
+ pk.innerHTML=shots.map((s,i)=>`<button data-i="${i}" aria-pressed="${i===si}">${i===0?'Melhor':'Opção '+(i+1)}</button>`).join('');
+ pk.onclick=e=>{const b=e.target.closest('button');if(!b)return;si=+b.dataset.i;result()};
+ const s=shots[si],T=balls[s.ti],lv=s.th<15?'reta, fácil':s.th<35?'meio corte':s.th<55?'corte grande':'corte fino, difícil';
+ const hy=s.hitY,dotY=50+hy*60;
+ rs.innerHTML=`<div class="shot"><div class="big">Bola ${num(s.ti)} <span class="dot" style="background:rgb(${T.col})"></span></div><p style="margin:4px 0 0">na caçapa do <b>${POCK[s.pi][2]}</b></p>
+ <ol><li>Corte de <b>${Math.round(s.th)}°</b> (${lv}).</li>
+ <li>Mire o centro da branca no centro da <b>bola fantasma</b> (círculo tracejado). O ponto vermelho é onde a branca encosta na bola.</li>
+ <li>Bata ${s.hit}. ${s.why}</li></ol>
+ <svg viewBox="0 0 100 100" width="84" style="display:inline-block;width:84px;margin-top:6px" aria-label="Onde bater na branca"><circle cx="50" cy="50" r="44" fill="#fbfaf3" stroke="#0006"/><path d="M50 10v80M10 50h80" stroke="#0002"/><circle cx="50" cy="${dotY}" r="9" fill="#ff5d4f" stroke="#07140e" stroke-width="2"/></svg></div>`;
+ draw()}
+
+/* ---------- mesa de exemplo ---------- */
+$('demo').onclick=()=>{stopCam();const t=document.createElement('canvas');t.width=TW;t.height=TH;const g=t.getContext('2d');
+ g.fillStyle='#5b3519';g.fillRect(0,0,TW,TH);g.fillStyle='#0f6e47';g.fillRect(M-14,M-14,W+28,H+28);g.fillStyle='#127a50';g.fillRect(M,M,W,H);
+ POCK.forEach(p=>{g.beginPath();g.arc(p[0]+M,p[1]+M,24,0,7);g.fillStyle='#050505';g.fill()});
+ const L=[[250,250,'#f7f6ee'],[520,160,'#e9b81c'],[700,330,'#c8261d'],[860,120,'#1f5fb8'],[380,420,'#1e7d3b'],[610,250,'#6b3b1c'],[150,80,'#e86aa8'],[900,420,'#111111'],[700,358,'#c8261d']];
+ L.forEach(([x,y,c])=>{const r=11,G=g.createRadialGradient(x+M-4,y+M-4,1,x+M,y+M,r);G.addColorStop(0,'#fff');G.addColorStop(.25,c);G.addColorStop(1,c);g.beginPath();g.arc(x+M+2,y+M+3,r,0,7);g.fillStyle='#0004';g.fill();g.beginPath();g.arc(x+M,y+M,r,0,7);g.fillStyle=G;g.fill()});
+ const P=document.createElement('canvas');P.width=1200;P.height=860;const pg=P.getContext('2d');pg.fillStyle='#2b2520';pg.fillRect(0,0,1200,860);
+ const ic=[[250,170],[960,200],[1130,720],[70,690]];const h=homog(ic,[[M,M],[W+M,M],[W+M,H+M],[M,H+M]]);
+ const wp=warp(t,h,1200,860,0,0);// desenha só onde caiu na mesa
+ const wd=wp.getContext('2d').getImageData(0,0,1200,860),bd=pg.getImageData(0,0,1200,860);for(let y=0;y<860;y++)for(let x=0;x<1200;x++){const[u,v]=ap(h,x,y);if(u>0&&u<TW&&v>0&&v<TH){const i=(y*1200+x)*4;bd.data[i]=wd.data[i];bd.data[i+1]=wd.data[i+1];bd.data[i+2]=wd.data[i+2]}}
+ pg.putImageData(bd,0,0);setPhoto(P);corners=ic.map(p=>[...p]);draw();info()};
+
+/* ---------- câmera ao vivo ---------- */
+function stopCam(){running=false;live=false;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
+function grab(){const vw=video.videoWidth,vh=video.videoHeight;if(!vw)return false;const k=Math.min(1,960/Math.max(vw,vh)),w=Math.round(vw*k),h=Math.round(vh*k);if(!photo||photo.width!==w||photo.height!==h){photo=document.createElement('canvas');photo.width=w;photo.height=h}photo.getContext('2d',{willReadFrequently:true}).drawImage(video,0,0,w,h);return true}
+function loop(t){if(!live)return;requestAnimationFrame(loop);if((step===2||running)&&!grab())return;
+ if(running&&t-lastTick>350){lastTick=t;buildTop();detect(+$('th').value);calc();if(si>=shots.length)si=0;result()}
+ if(step===2||(step===4&&running))draw()}
+$('cam').onclick=async()=>{const er=$('camErr');er.hidden=true;
+ if(!navigator.mediaDevices?.getUserMedia){er.hidden=false;er.textContent='Este navegador não deixa abrir a câmera aqui. Abra o app pelo link https no Chrome ou Safari do celular.';return}
+ try{stopCam();stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
+  video=document.createElement('video');video.playsInline=true;video.muted=true;video.srcObject=stream;await video.play();
+  live=true;corners=[];shots=[];balls=[];rotN=0;
+  await new Promise(r=>{const w=()=>video.videoWidth?r():setTimeout(w,50);w()});grab();go(2);requestAnimationFrame(loop)}
+ catch(e){er.hidden=false;er.textContent='Não consegui abrir a câmera ('+(e.name||'erro')+'). Confira se deu permissão de câmera para o navegador e se abriu o app pelo link https.'}};
+$('pause').onclick=()=>{running=false;go(3)};
+$('resume').onclick=()=>{running=true;lastHTML='';view='photo';go(4)};
+$('recorner').onclick=()=>{running=false;corners=[];go(2)};
+const okOld=$('okC').onclick;$('okC').onclick=()=>{if(live){buildTop();running=true;lastHTML='';view='photo';go(4)}else okOld()};
+
+go(1);
+}
+</script>
+</body>
+</html>
